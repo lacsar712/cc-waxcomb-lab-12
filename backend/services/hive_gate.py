@@ -1,7 +1,13 @@
 # -*- coding: utf-8 -*-
-"""班次联读闸：跨表只读拼装，不替代各工序写口。"""
+"""班次联读闸：跨表只读拼装，不替代各工序写口。
+
+SH-南糯-04 闸：snapshot 额外挂 snap["cooling"]——摇蜜冷却刻度的独立
+只读读数（参照桶册上次“已落桶”服务器时刻），齐套灯据此判红/绿，
+不再被最新一行“待摇”草稿或表单自报间隔带绿。
+"""
 from __future__ import annotations
 from typing import Any
+
 from db import connect
 from services.wax_rules import readiness_from_snapshot
 
@@ -49,6 +55,9 @@ def snapshot(shift_no: str) -> dict[str, Any]:
         "fill": dict(fill) if fill else None,
         "label": dict(label) if label else None,
     }
+    # 冷却刻度独立读引用：extract_svc 读桶册上次正式落桶时刻，不写影子账。
+    from services import extract_svc
+    snap["cooling"] = extract_svc.cooling_for_shift(shift_no)
     snap["readiness"] = readiness_from_snapshot(snap)
     return snap
 
@@ -76,6 +85,21 @@ def triage() -> dict[str, Any]:
             hints.append({"kind": "草稿标签", "ref": row["label_no"], "text": "草稿标签不得冒充已封存"})
         for row in conn.execute("SELECT * FROM label_seal WHERE status='已封存'").fetchall():
             hints.append({"kind": "已封存", "ref": row["label_no"], "text": "已封存禁回改草稿标签"})
+        # SH 闸：冷却刻度未满的班次进阻断队列，拒因随摇蜜页可读
+        cooling_shifts = [
+            r["shift_no"] for r in conn.execute(
+                "SELECT DISTINCT shift_no FROM extract_batch WHERE status='已落桶'"
+            ).fetchall()
+        ]
+    from services import extract_svc
+    for shift_no in cooling_shifts:
+        cooling = extract_svc.cooling_for_shift(shift_no)
+        if not cooling.get("full"):
+            hints.append({
+                "kind": "冷却未满",
+                "ref": shift_no,
+                "text": cooling["reason"],
+            })
     return {"count": len(hints), "items": hints[:80]}
 
 
@@ -90,5 +114,7 @@ def board() -> dict[str, Any]:
             "status": s["status"],
             "blocked_count": snap["readiness"]["blocked_count"],
             "summary_zh": snap["readiness"]["summary_zh"],
+            "extract_lamp": snap["readiness"].get("extract_lamp"),
+            "cooling_full": bool((snap.get("cooling") or {}).get("full")),
         })
     return {"count": len(cards), "items": cards}

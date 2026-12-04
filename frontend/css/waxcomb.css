@@ -48,3 +48,12 @@ th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; f
   .wax-main { padding: 14px 10px 20px; }
   .wax-bottom { justify-content: flex-start; overflow-x: auto; }
 }
+
+/* SH-南糯-04 冷却刻度闸 */
+.cool-scale { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; }
+.cool-scale-track { flex: 1; height: 14px; border-radius: 999px; background: #f0e2c0; border: 1px solid var(--line); overflow: hidden; min-width: 160px; }
+.cool-scale-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #e8a317, #d4890a); transition: width .3s ease; }
+.cool-scale-fill.full { background: linear-gradient(90deg, #9ccb3f, #5a6b2b); }
+#cool-lamp { font-weight: 700; white-space: nowrap; }
+#cool-lamp.chip.warn { animation: wax-lamp-pulse 1.6s ease-in-out infinite; }
+@keyframes wax-lamp-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }

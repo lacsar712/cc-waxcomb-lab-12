@@ -10,25 +10,49 @@
   <main class="wax-main">
     <header class="wax-head">
       <h1>摇蜜落桶</h1>
-      <p class="muted">摇蜜落桶；间隔未满禁再摇；未抽禁落桶</p>
+      <p class="muted">摇蜜落桶；冷却刻度未满禁再摇再落桶；未抽禁落桶（SH-南糯-04 闸）</p>
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+    <section class="card" id="cool-card">
+      <div class="card-head">
+        <h2>离心冷却刻度 · 再落桶（SH 闸）</h2>
+        <span id="cool-lamp" class="chip">未读刻度</span>
+      </div>
+      <div class="row" style="margin:8px 0">
+        <label>班次号<input id="cool-shift" value="SH-南糯-04" placeholder="例如 SH-南糯-04" /></label>
+        <button type="button" id="btn-cool-read">读冷却刻度</button>
+      </div>
+      <div class="cool-scale">
+        <div class="cool-scale-track"><div id="cool-scale-fill" class="cool-scale-fill"></div></div>
+        <span id="cool-scale-text" class="muted">尚未读取</span>
+      </div>
+      <p id="cool-ref" class="muted">读刻度后显示上次离心时刻与参照桶号；刻度未满时点再落桶会被拒并在上方琥珀条留拒因。</p>
+      <form id="redrop-form" class="grid-form" data-write-only style="margin-top:10px">
+        <label>班次号<input name="shift_no" id="redrop-shift" type="text" required /></label>
+        <label>净重kg<input name="kg" type="number" step="0.1" min="0" required /></label>
+        <label>落桶号（留空自动）<input name="extract_no" type="text" placeholder="EX-…" /></label>
+        <label>备注<input name="note" type="text" placeholder="再落桶" /></label>
+        <button type="submit" data-write-only>刻度满 · 再落桶</button>
+      </form>
+      <p class="muted">闸规：冷却刻度未满（下限 72h，以桶册上次正式落桶的服务器时刻为准）禁再离心落桶；两摇蜜员同窗抢点由服务端 IMMEDIATE 事务串行复校，正式桶次不双记。本闸与渥堆翻堆、休蜂撤脾无关。</p>
+    </section>
     <section class="card">
-      <div class="card-head"><h2>蜂场数据</h2><button type="button" id="btn-refresh">刷新</button></div>
+      <div class="card-head"><h2>蜂场数据（摇蜜列表 / 桶册）</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
     </section>
     <section class="card">
-      <h2>本工序写入</h2>
+      <h2>本工序写入（通用写口）</h2>
       <form id="action-form" class="grid-form" data-write-only>
         <label>落桶号<input name="extract_no" type="text" required /></label>
         <label>班次号<input name="shift_no" type="text" required /></label>
         <label>净重kg<input name="kg" type="number" required /></label>
-        <label>距上次摇蜜h<input name="gap_hours" type="number" required /></label>
-        <label>状态<input name="status" type="text" required /></label>
+        <label>距上次摇蜜h（自报，仅对账）<input name="gap_hours" type="number" required /></label>
+        <label>状态<input name="status" type="text" value="待摇" required /></label>
         <label>备注<input name="note" type="text" /></label>
         <button type="submit" data-write-only>提交写入</button>
       </form>
+      <p class="muted">状态填「已落桶」的正式落桶同样过冷却闸；待摇草稿不走落桶闸。</p>
     </section>
     <section class="card">
       <h2>工序汇总</h2>

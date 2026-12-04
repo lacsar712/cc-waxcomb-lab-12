@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """蜂场状态策略（蜜检语义，非扣留/贯验/渥堆/色牢度）。"""
 from __future__ import annotations
+
+from datetime import datetime, timezone
 from typing import Any
 
 ALLOWED_STATUS = {
@@ -76,6 +78,115 @@ def can_extract(comb_status: str | None, gap_hours: float, extract_status: str |
     if extract_status == "已落桶" and gap_hours < MIN_EXTRACT_GAP_HOURS:
         return False, f"距上次摇蜜不足 {MIN_EXTRACT_GAP_HOURS}h 禁再摇"
     return True, "可摇蜜落桶"
+
+
+def parse_iso_dt(value: Any) -> datetime | None:
+    """解析 db.now_iso() 产出的带时区 ISO 时刻；失败返回 None。"""
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def cooling_reading(
+    *,
+    last_drop_at: Any = None,
+    recorded_gap_hours: Any = None,
+    now: datetime | None = None,
+    required_hours: float = MIN_EXTRACT_GAP_HOURS,
+) -> dict[str, Any]:
+    """摇蜜冷却刻度的唯一读数（纯规则，不碰库）。
+
+    计时引用优先取桶册中“上次正式已落桶”的服务器时刻 created_at——
+    客户端表单自报的 gap_hours 只作对账/无时间戳时的兜底，不作为放行依据，
+    避免计时尺与桶册双轨对裂。返回刻度百分比、是否满格、剩余小时与中文拒因。
+    """
+    required = float(required_hours or MIN_EXTRACT_GAP_HOURS)
+    if required <= 0:
+        required = MIN_EXTRACT_GAP_HOURS
+    now_dt = now or datetime.now(timezone.utc).astimezone()
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+
+    at = parse_iso_dt(last_drop_at)
+    recorded: float | None = None
+    if recorded_gap_hours not in (None, ""):
+        try:
+            recorded = float(recorded_gap_hours)
+        except (TypeError, ValueError):
+            recorded = None
+
+    if at is None and recorded is None:
+        return {
+            "has_prior": False,
+            "reference": "none",
+            "required_hours": required,
+            "elapsed_hours": None,
+            "recorded_gap_hours": recorded,
+            "scale_pct": 100.0,
+            "remaining_hours": 0.0,
+            "full": True,
+            "code": "cooling_none",
+            "reason": "尚无上次正式落桶记录，冷却刻度免计，可首桶落桶",
+        }
+
+    if at is not None:
+        elapsed = max(0.0, (now_dt - at).total_seconds() / 3600.0)
+        reference = "last_drop_at"
+    else:
+        elapsed = max(0.0, recorded or 0.0)
+        reference = "recorded_gap_hours"
+
+    scale_pct = min(100.0, max(0.0, elapsed / required * 100.0))
+    full = elapsed + 1e-9 >= required
+    remaining = max(0.0, required - elapsed)
+    if full:
+        reason = (
+            f"冷却刻度已满：距上次离心 {elapsed:.1f}h ≥ 下限 {required:.0f}h，"
+            "可再离心落桶"
+        )
+        code = "cooling_full"
+    else:
+        reason = (
+            f"冷却刻度未满：距上次离心 {elapsed:.1f}h / 下限 {required:.0f}h，"
+            f"还差 {remaining:.1f}h，禁再离心落桶"
+        )
+        code = "cooling_not_full"
+    return {
+        "has_prior": True,
+        "reference": reference,
+        "required_hours": required,
+        "elapsed_hours": round(elapsed, 3),
+        "recorded_gap_hours": recorded,
+        "scale_pct": round(scale_pct, 1),
+        "remaining_hours": round(remaining, 3),
+        "full": full,
+        "code": code,
+        "reason": reason,
+    }
+
+
+def can_redrop(
+    comb_status: str | None,
+    cooling: dict[str, Any] | None,
+) -> tuple[bool, str]:
+    """再落桶总闸：巢脾已抽 且 冷却刻度满格（无上次落桶时刻度免计）。"""
+    if comb_status != "已抽":
+        return False, "巢脾未抽禁摇蜜落桶"
+    cooling = cooling or {}
+    if not cooling.get("full", False):
+        return False, str(cooling.get("reason") or f"冷却刻度未满（下限 {MIN_EXTRACT_GAP_HOURS}h）禁再摇")
+    return True, str(cooling.get("reason") or "齐套：巢脾已抽且冷却刻度满格，可再落桶")
 
 
 def can_refract(hive_status: str | None, moisture_status: str | None) -> tuple[bool, str]:
